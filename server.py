@@ -48,9 +48,14 @@ async def handle_ping_mode(reader, writer, adr):                                
             except ConnectionError:                                                 #клиент умер, в момент отправки сообщения
                 print(f"Client suddenly closed, cannot send")
                 break
-        else:                                                                       #состояние 3 с диаграммы
+        else:                                                                       #состояние 2.2 с диаграммы
             print(f'ошибка: от {adr} пришло сообщение {income_message}, не ping')
-            continue
+            try:
+                writer.write('error: expected ping'.encode('utf-8'))
+                await writer.drain()
+            except ConnectionError:
+                print("Client suddenly closed, cannot send")
+                break
         
 #функции для режима работы 2: общение клиента с клиентом (клиентами) через сервер
 async def broadcast(message, sender_writer=None):                                   #корутина, которая отправляет полученное сообщение всем, кроме отправителя. None нужно, чтоб отправлять системные сообщения по типу "бро отключился"
