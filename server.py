@@ -60,7 +60,7 @@ async def handle_ping_mode(reader, writer, adr):                                
         else:                                                                       #состояние 2.2 с диаграммы
             print(f'{COLOR_ERR}[PING ERR] От {adr} пришло "{income_message}", ожидалось "ping"{COLOR_RESET}')
             try:
-                writer.write('error: expected ping'.encode('utf-8'))
+                writer.write('Ошибка: неожиданный ответ, ожидалось pong'.encode('utf-8'))
                 await writer.drain()
             except ConnectionError:
                 print(f'{COLOR_ERR}[PING ERR] Клиент {adr} отключился при отправке ошибки{COLOR_RESET}')
