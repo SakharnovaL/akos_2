@@ -2,7 +2,16 @@ import asyncio                                                                  
 import socket
 
 dis_port = range(55555, 55565)                                                      #для одновременной работы сразу нескольких серверов 
-chat_client = set()                                                                 #храним объекты write (клиентов), которые общаются друг с другом через сервер 
+chat_client = set()    
+
+COLOR_RESET = '\033[0m'
+COLOR_INFO = '\033[94m'      # Синий (для обычных подключений)
+COLOR_CHAT = '\033[96m'      # Голубой (для сообщений из чата)
+COLOR_SYS = '\033[93m'       # Желтый (для системных событий: кто-то вышел)
+COLOR_ERR = '\033[91m'       # Красный (для ошибок)
+COLOR_OK = '\033[92m'        # Зеленый (для успешного старта)
+
+#храним объекты write (клиентов), которые общаются друг с другом через сервер 
 #функции для режима работы 1: общение клиента с сервером
 async def conect_server_client(tcp_port):                                           #объявляем корутину и передаем свободный порт, которая выделила программа
     loop = asyncio.get_running_loop()                                               #получаем ссылку на Event Loop, который запущен в main. нам это надо, чтоб обычный сокет работал с await. так он не работает, потому что он нафиг все блокирует и ждет пока ему что-то придет
@@ -29,32 +38,32 @@ async def conect_server_client(tcp_port):                                       
         upd_sok.close()
 
 async def handle_ping_mode(reader, writer, adr):                                    #объявляем корутину, которая работает для общения сервера с клиентом 
-    print(f'клиент {adr} начал диалог с сервером')
+    print(f'{COLOR_INFO}[PING] Клиент {adr} начал диалог с сервером{COLOR_RESET}')
     while True:
         try:                                                                        #состояние 1 с диаграммы
             data = await reader.read(1024)                                          #пока клиент не передает никакие сообщения, его корутина ставится на паузу (await), и сервер спокойно переключается на других клиентов, которые готовы с нами болтать
         except ConnectionError:                                                     #если клиент умер
-            print(f"Client suddenly closed while receiving from {adr}")
+            print(f'{COLOR_ERR}[PING ERR] Клиент {adr} внезапно отключился при чтении{COLOR_RESET}')
             break
         if not data:                                                                #это разрыв соединения со стороны клиента, если он вызвал connection.close(), закрыл окно или просто получил строку b"". если убрать эту проверку, то мы будем получать дофига пустых строк и сервер уйдет в холостой бесконечный цикл и будет нам выводить дофига и больше пустых строк
             break
         income_message = data.decode('utf-8').strip()
-        print(f"получено от {adr}: {income_message}")
+        print(f'{COLOR_CHAT}[PING] {adr} -> {income_message}{COLOR_RESET}')
         if income_message.lower() == 'ping':                                        #состояние 2.1 с диаграммы
             outgoing_message = 'pong'
             try:                                                                    #cостояние 3 с диаграммы
                 writer.write(outgoing_message.encode('utf-8'))                                                      #мы складываем измененное полученное сообщение клиента в буфер отправки, но не отправляем 
                 await writer.drain()                                                #для больших сообщений или файлов будет нагляднее, но и для нашего случая это надо, чтоб у нас сначала отправлялось сообщение, а уже потом переходили к чтению нового. и плюсом с этой штукой у нас не будут все клиенты тормозить из-за одного идиота с отвратительным инетом, а только он будет тупить, а все остальные нормально работать. и здесь же, если вдруг что, падаем в ошибку отключения клиента
             except ConnectionError:                                                 #клиент умер, в момент отправки сообщения
-                print(f"Client suddenly closed, cannot send")
+                print(f'{COLOR_ERR}[PING ERR] Клиент {adr} отключился при отправке{COLOR_RESET}')
                 break
         else:                                                                       #состояние 2.2 с диаграммы
-            print(f'ошибка: от {adr} пришло сообщение {income_message}, не ping')
+            print(f'{COLOR_ERR}[PING ERR] От {adr} пришло "{income_message}", ожидалось "ping"{COLOR_RESET}')
             try:
                 writer.write('error: expected ping'.encode('utf-8'))
                 await writer.drain()
             except ConnectionError:
-                print("Client suddenly closed, cannot send")
+                print(f'{COLOR_ERR}[PING ERR] Клиент {adr} отключился при отправке ошибки{COLOR_RESET}')
                 break
         
 #функции для режима работы 2: общение клиента с клиентом (клиентами) через сервер
@@ -68,7 +77,7 @@ async def broadcast(message, sender_writer=None):                               
                 pass
 
 async def handle_chat_mode(reader, writer, adr):                                    #корутина, которая читает и оправляет сообщения в общий чат для каждого отдельного клиента
-    print(f'клиент {adr} подключился к общему чату клиентов')
+    print(f'{COLOR_INFO}[CHAT] Клиент {adr} подключился к общему чату{COLOR_RESET}')
     chat_client.add(writer)                                                         #добавляем именно writer, потому что он умеет оправлять сообщения, если не будем его добавлять, то общаться не сможем
     await broadcast(f'к чату присоединился {adr}', sender_writer=writer)            #пишем в чате, что клиент подключился. sender_writer=writer нужно, чтоб тебе самому не пришло сообщение, что ты подключился
     try:
@@ -76,17 +85,18 @@ async def handle_chat_mode(reader, writer, adr):                                
             try:
                 data = await reader.read(1024)                                      #пока клиент не передает никакие сообщения, его корутина ставится на паузу (await), и сервер спокойно переключается на других клиентов, которые готовы с нами болтать                            
             except ConnectionError:                                                 #если отключился
-                print(f'клиент {adr} отключился')
+                print(f'{COLOR_SYS}[CHAT] Клиент {adr} внезапно отключился{COLOR_RESET}')
                 break
             if not data:
                 break
             income_mes = data.decode('utf-8').strip()                               #расшифровываем полученное сообщение
             if not income_mes:                                                      #если вдруг пришли одни пробелы, то жестко игнорируем
                 continue
-            print(f'чат от {adr}: {income_mes}')
+            print(f'{COLOR_CHAT}[CHAT] {adr} -> {income_mes}{COLOR_RESET}')
             await broadcast(f'{adr[1]}: {income_mes}', sender_writer=writer)        #рассылаем сообщение всем участникам
     finally:                                                                        
         chat_client.discard(writer)                                                 #удаляем отключившегося клиента. используем discard потому что он не выдает ошибку при удалении даже если уже нет объекта, который мы удаляем, как это делает remove
+        print(f'{COLOR_SYS}[CHAT] Клиент {adr} покинул чат{COLOR_RESET}')
         await broadcast(f'сервер: {adr} покинул чат')                               #говорим всем остальным, что бро покинул чат
 
 #общие функции для обоих режимов
@@ -111,12 +121,19 @@ async def handle_connection(reader, writer):                                    
             await writer.wait_closed()                                              #ждем, чтоб точно у нас этот сокет закрылся и освободились ресурсы, а только после всего этого идем дальше работать
         except OSError:                                                             #на винде вылезает ошибка, чтоб она не вылезала делаем вот это
             pass
-        print("Disconnected by", adr)
+        print(f'{COLOR_INFO}[СЕТЬ] Соединение с {adr} окончательно закрыто{COLOR_RESET}')
 
 async def main():                                                                   #настройка и работа всего сервера в целом
     #здесь появляется служебный сокет Listening Socket, он принимает новые подключения на порту
     server = await asyncio.start_server(handle_connection, "0.0.0.0", 0)            #запускаем TCP-сервер на всех интерфейсах и в свободном порту и привязываем к нему функцию handle_connection, теперь у нас для каждого клиента автоматически создается новая задача handle_connection
     actual_port = server.sockets[0].getsockname()[1]                                #узнаем какой порт выделила система
+    
+    print(f"{COLOR_OK}========================================={COLOR_RESET}")
+    print(f"{COLOR_OK}       СЕРВЕР УСПЕШНО ЗАПУЩЕН             {COLOR_RESET}")
+    print(f"{COLOR_OK}   TCP порт для клиентов: {actual_port}       {COLOR_RESET}")
+    print(f"{COLOR_OK}========================================={COLOR_RESET}")
+    print(f"{COLOR_SYS}Ожидание подключений (Ctrl+C для выхода)...{COLOR_RESET}\n")
+    
     conect = asyncio.create_task(conect_server_client(actual_port))                 #запускаем функцию в фоновом режиме
     try:
         async with server:                                                          #корректно освобаждаем порт и закрывааем все служебные сокеты
@@ -129,4 +146,4 @@ if __name__ == "__main__":                                                      
     try:
         asyncio.run(main())                                                         #создает главный цикл событий Event Loop, и не завершает программу, пока мы сами руками ее не остановим. Event Loop эта штука реализует многопользовательское соединение. вместо того, чтобы ждать пока мы поработаем с одним полностью, она запускает сразу несколько асинхронных задач в одном процессе или потоке
     except KeyboardInterrupt:
-        print('сервер остановлен вручную')
+        print(f'\n{COLOR_SYS}Сервер остановлен вручную{COLOR_RESET}')
