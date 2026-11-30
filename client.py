@@ -50,28 +50,43 @@ def run_ping_mode():
         connection.settimeout(2.0)                                                              #ставим таймер, чтоб программа не ложилась, когда пользователь ввел не ping
         if connection.recv(1024) != b'ready':                                                   #если с сервера не пришло сообщение ready, то обрубаем все
             raise RuntimeError('сервер не подтвердил режим работы')
+        
         while True:
-            outgoing_message = input("Введите SMS: ")                                           #состояние 1 с диаграммы
+            outgoing_message = input(f"{COLOR_MY}Введите SMS (Enter - выход): {COLOR_RESET}")   #состояние 1 с диаграммы
             if not outgoing_message:                                                            #если реально ничего не ввели, клиент отключается от сервера
-                print('ничего не захотели вводить. завершение работы данного режима')
+                print(f'{COLOR_SERVER}[Система]: Вы вышли из режима Ping-Pong{COLOR_RESET}')
                 break
+
             connection.sendall(outgoing_message.encode('utf-8'))                                #sendall() отправит точно все сообщение
             try:                                                                                #состояние 2 с диаграммы
                 income_message = connection.recv(1024)                                          #усыпляем клиента в ожидании ответа от сервера
                 if not income_message:                                                          #сервер не прислал ответ и отключил клиента от себя
-                    print('с сервера ничего не пришло')
+                    print(f'{COLOR_ERR}[Ошибка]: Сервер не прислал ответ и отключился{COLOR_RESET}')
                     break
+
                 replay = income_message.decode('utf8').lower().strip()
                 if replay == 'pong':                                                            #состояние 3 с диаграммы  
-                    print(f'с сервера получено сообщение: {income_message.decode('utf8')}')
+                    print(f'{COLOR_OTHER}Сервер ответил: {income_message.decode("utf8")}{COLOR_RESET}')
                 else:                                                                           #cостояние 4 с диаграммы. если вернулось не pong, тк мы отправили не ping, то ошибка
-                    print(f'ошибка: неожиданный ответ "{replay}", ожидалось pong')
+                    print(f'{COLOR_ERR}Ошибка: неожиданный ответ "{replay}", ожидалось pong{COLOR_RESET}')
             except socket.timeout:
-                print('ошибка: сервер не ответил. попробуйе снова')
+                print(f'{COLOR_ERR}Ошибка: сервер не ответил. Попробуйте снова.{COLOR_RESET}')
     except Exception as e:
-        print(f"Ошибка при отправке: {e}")
+        print(f"{COLOR_ERR}[Ошибка соединения]: {e}{COLOR_RESET}")
     finally:
+        print(f"{COLOR_SERVER}[Система]: Соединение с сервером закрыто.{COLOR_RESET}")  
         connection.close()                                                                      #закрываем соединение
+
+
+COLOR_RESET = '\033[0m'
+COLOR_MY = '\033[92m'      # Зеленый (для своих сообщений, если понадобится)
+COLOR_SERVER = '\033[93m'  # Желтый (для системных сообщений)
+COLOR_OTHER = '\033[96m'   # Голубой (для чужих сообщений)
+COLOR_ERR = '\033[91m'     # Красный (для ошибок)
+
+def clean_line():
+    #стирает текущую строку ввода, чтобы напечатать сообщение поверх
+    print('\r' + ' ' * 80 + '\r', end='')
 
 #режим работы 2: общение клиентов друг с другом через сервер
 def receive_from_server(connection):                                                            #печатает входящии сообщения с сервера, не мешая нам вводить свои
@@ -79,9 +94,21 @@ def receive_from_server(connection):                                            
         try:
             income_mes = connection.recv(1024)
             if not income_mes:                                                                  #проверяет не прислаи нам пустую строчку, что является сигналом закрытия сервера
-                print('сервер закрыл соединение')
+                clean_line()
+                print(f'{COLOR_ERR}Сервер закрыл соединение{COLOR_RESET}')
                 break
-            print(f'\r{income_mes.decode("utf-8").strip()}\nвы: ', end='')                      #печатает пришедшее от собеседников сообщение. \r cдвигаем каретку в начало строки, тем самым затирая вы:, чтоб был красивый вывод
+            
+            message = income_mes.decode("utf-8").strip()
+            
+            #очищаем строку, печатаем сообщение и возвращаем приглашение "вы: "
+            clean_line()
+            if "присоединился" in message or "покинул" in message:
+                print(f'{COLOR_SERVER}[{message}]{COLOR_RESET}')
+            else:
+                print(f'{COLOR_OTHER}{message}{COLOR_RESET}')
+
+            print('вы: ', end='', flush=True)
+            
         except OSError:
             break
 
@@ -110,9 +137,14 @@ def listen_p2p(sock, my_port):                                                  
         try:
             data, adr = sock.recvfrom(1024)
             if adr[1] != my_port:                                                               #если не свое сообщение
-                income_mes = data.decode('utf-8')
+                income_mes = data.decode('utf-8').strip()
                 if income_mes:
-                    print(f'\r{adr[1]}: {income_mes.strip()}\nвы: ', end='')
+                    clean_line()
+                    if "присоединился" in income_mes or "покинул" in income_mes:
+                        print(f'{COLOR_SERVER}[{income_mes}]{COLOR_RESET}')
+                    else:
+                        print(f'{COLOR_OTHER}{adr[1]}: {income_mes}{COLOR_RESET}')
+                    print('вы: ', end='', flush=True)
         except ConnectionResetError:                                                            #чтоб на винде все нормальн работало, тк она когда видит неподключенные порты сразу в ошибку выпадает
             continue
         except OSError:
@@ -158,13 +190,16 @@ def run_p2p_chat_mode():
 if __name__ == "__main__":
     try:
         while True:
-            print('выберите режим работы')
-            print('0. завершить работу клиента')
-            print('1. общение клиента с сервером')
-            print('2. общение клиента с другими клиентами через сервер')
-            print('3. общение клиента с другими клиентами без сервера')
-            mode = input('ваш выбор: ').strip()
+            print(f"{COLOR_MY}МЕССЕНДЖЕР (ВЫБОР РЕЖИМА){COLOR_RESET}")
+            print("  0. Завершить работу клиента")
+            print("  1. Общение клиента с сервером (Ping-Pong)")
+            print("  2. Общий чат через сервер")
+            print("  3. Прямой P2P чат (без сервера)")
+
+            mode = input("Ваш выбор: ").strip()
+
             if mode == '0':
+                print(f"{COLOR_SERVER}Завершение работы... До встречи!{COLOR_RESET}")
                 break
             elif mode == '1':
                 run_ping_mode()
@@ -173,8 +208,8 @@ if __name__ == "__main__":
             elif mode == '3':
                 run_p2p_chat_mode()
             else:
-                print('режима под таким номером не существует. попробуйте еще раз')
+                print(f'{COLOR_ERR}Режима под таким номером не существует. Попробуйте еще раз.{COLOR_RESET}')
     except KeyboardInterrupt:
-        print('программа завершена')
+        print(f'\n{COLOR_SERVER}Программа завершена (Ctrl+C){COLOR_RESET}')
     except Exception as err:
-        print(f"Не удалось запустить клиент: {err}")
+        print(f"{COLOR_ERR}Не удалось запустить клиент: {err}{COLOR_RESET}")
