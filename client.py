@@ -1,6 +1,12 @@
 import socket
 import threading                                                                                #для создания параллельных потоков
 
+COLOR_RESET = '\033[0m'
+COLOR_MY = '\033[92m'      # Зеленый (для своих сообщений, если понадобится)
+COLOR_SERVER = '\033[93m'  # Желтый (для системных сообщений)
+COLOR_OTHER = '\033[96m'   # Голубой (для чужих сообщений)
+COLOR_ERR = '\033[91m'     # Красный (для ошибок)
+
 dis_port = range(55555, 55565)                                                                  #для одновременной работы сразу нескольких серверов
 p2p_port = range(55566, 55576)                                                                  #для болталки клиентов без сервера
 
@@ -64,11 +70,11 @@ def run_ping_mode():
                     print(f'{COLOR_ERR}[Ошибка]: Сервер не прислал ответ и отключился{COLOR_RESET}')
                     break
 
-                replay = income_message.decode('utf8').lower().strip()
-                if replay == 'pong':                                                            #состояние 3 с диаграммы  
+                replay = income_message.decode('utf8').strip()
+                if replay.lower() == 'pong':                                                            #состояние 3 с диаграммы  
                     print(f'{COLOR_OTHER}Сервер ответил: {income_message.decode("utf8")}{COLOR_RESET}')
                 else:                                                                           #cостояние 4 с диаграммы. если вернулось не pong, тк мы отправили не ping, то ошибка
-                    print(f'{COLOR_ERR}Ошибка: неожиданный ответ "{replay}", ожидалось pong{COLOR_RESET}')
+                    print(f'{COLOR_ERR}{replay}{COLOR_RESET}')
             except socket.timeout:
                 print(f'{COLOR_ERR}Ошибка: сервер не ответил. Попробуйте снова.{COLOR_RESET}')
     except Exception as e:
@@ -76,13 +82,6 @@ def run_ping_mode():
     finally:
         print(f"{COLOR_SERVER}[Система]: Соединение с сервером закрыто.{COLOR_RESET}")  
         connection.close()                                                                      #закрываем соединение
-
-
-COLOR_RESET = '\033[0m'
-COLOR_MY = '\033[92m'      # Зеленый (для своих сообщений, если понадобится)
-COLOR_SERVER = '\033[93m'  # Желтый (для системных сообщений)
-COLOR_OTHER = '\033[96m'   # Голубой (для чужих сообщений)
-COLOR_ERR = '\033[91m'     # Красный (для ошибок)
 
 def clean_line():
     #стирает текущую строку ввода, чтобы напечатать сообщение поверх
