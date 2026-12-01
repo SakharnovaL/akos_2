@@ -1,5 +1,7 @@
 import socket
 import threading                                                                                #для создания параллельных потоков
+import uuid
+MY_ID = str(uuid.uuid4())[:6]
 
 COLOR_RESET = '\033[0m'
 COLOR_MY = '\033[92m'      # Зеленый (для своих сообщений, если понадобится)
@@ -135,9 +137,10 @@ def listen_p2p(sock, my_port):                                                  
     while True:
         try:
             data, adr = sock.recvfrom(1024)
-            if adr[1] != my_port:                                                               #если не свое сообщение
-                income_mes = data.decode('utf-8').strip()
-                if income_mes:
+            text = data.decode('utf-8').strip()
+            if '|' in text:                                                               #если не свое сообщение
+                send_id, income_mes = text.split('|', 1)
+                if send_id != MY_ID and income_mes:
                     clean_line()
                     if "присоединился" in income_mes or "покинул" in income_mes:
                         print(f'{COLOR_SERVER}[{income_mes}]{COLOR_RESET}')
@@ -149,14 +152,13 @@ def listen_p2p(sock, my_port):                                                  
         except OSError:
             break
 
-def p2p_boardcats(sock, my_port, mes):                                                          #вывод красивого сообщения на экран, чтоб много раз одно и тоже не писать
-    mes_bytes = mes.encode('utf-8')
+def p2p_boardcats(sock, mes):                                                          #вывод красивого сообщения на экран, чтоб много раз одно и тоже не писать
+    mes_bytes = f'{MY_ID}|{mes}'.encode('utf-8')
     for port in p2p_port:
-        if port != my_port:
-            try:
-                sock.sendto(mes_bytes, ("255.255.255.255", port))
-            except OSError:
-                pass
+        try:
+            sock.sendto(mes_bytes, ("255.255.255.255", port))
+        except OSError:
+            pass
 
 def run_p2p_chat_mode():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)                                     #подключаемся через интернет и udp порт
@@ -174,16 +176,16 @@ def run_p2p_chat_mode():
         raise RuntimeError('порты (55566 - 55576) заняты')
     print(f'чат без сервера. ваш порт: {my_port}. Enter или пустая строка выход из чата')
     threading.Thread(target=listen_p2p, args=(sock, my_port), daemon=True).start()              #этот монстр запускает функцию receive_from_server в фоновом потоке, чтоб мы могли как писать сообщения. та ки принимать сообщения с сервера. threading.Thread создает объект нового фонового потока, target показывает конкретно какую функцию надо выполнять, args передет аргументы в функцию, daemon деалет поток фоновым
-    p2p_boardcats(sock, my_port, 'присоединился к чату')
+    p2p_boardcats(sock, 'присоединился к чату')
     try:
         while True:
             outgoing_mes = input('вы: ')
             if not outgoing_mes:                                                                #если оставим стороку пустой - выход
                 print('выход из чата')
                 break
-            p2p_boardcats(sock, my_port, outgoing_mes)
+            p2p_boardcats(sock, outgoing_mes)
     finally:
-        p2p_boardcats(sock, my_port, 'покинул чат')
+        p2p_boardcats(sock, 'покинул чат')
         sock.close()
 
 if __name__ == "__main__":
